@@ -1,0 +1,57 @@
+{
+  "model_id": "Lykon/dreamshaper-xl-v2-turbo",
+  "width": 768,
+  "height": 1344,
+  "num_inference_steps": 8,
+  "guidance_scale": 2.0,
+  "style_prefix": "modern high-budget 3D Pixar Disney animated movie style, soft golden sunlight, shallow depth of field, cinematic bokeh, grand Indian university college hallway with arched windows, ultra detailed, expressive eyes",
+  "negative_prompt": "blurry, low quality, distorted face, extra fingers, bad anatomy, watermark, text, logo, 2D flat cartoon, deformed hands, cropped head, duplicate person",
+  "character_bible": {
+    "Ananya": "pretty young Indian college girl, long wavy dark brown hair, pastel pink fitted ribbed top, small gold hoop earrings, light blue jeans, large expressive brown eyes",
+    "Rohan": "handsome young Indian college guy, messy thick dark wavy hair, unbuttoned black shirt, dark jeans, black backpack",
+    "Ranbir": "charming young Indian college guy, thick wavy dark hair, crisp white open-collar button-down shirt, defined eyebrows, warm brown eyes, dark backpack",
+    "Maya": "glamorous young Indian college girl, voluminous curly dark hair, fitted red sleeveless crop top, black jeans"
+  },
+  "scenes": [
+    {
+      "filename": "caught_together.jpg",
+      "seed": 1001,
+      "prompt": "{style}, {Rohan} and {Maya} standing very close together flirtatiously, Maya's hand resting softly on Rohan's chest, both leaning in, blurred students in background"
+    },
+    {
+      "filename": "ananya_shocked.jpg",
+      "seed": 1002,
+      "prompt": "{style}, extreme expressive close-up portrait of {Ananya}, looking shocked hurt and betrayed, mouth slightly open in disbelief, warm sunlit corridor behind her"
+    },
+    {
+      "filename": "rohan_excuse.jpg",
+      "seed": 1003,
+      "prompt": "{style}, {Rohan} gesturing casually and defensively as if making an excuse, while {Maya} leans affectionately against his shoulder with a subtle smirk"
+    },
+    {
+      "filename": "ananya_crying.jpg",
+      "seed": 1004,
+      "prompt": "{style}, emotional close-up portrait of {Ananya}, glistening tears rolling down her cheeks, hurt yet bravely confronting someone"
+    },
+    {
+      "filename": "ranbir_catches_hand.jpg",
+      "seed": 1005,
+      "prompt": "{style}, medium shot of {Ranbir} gently handing a spiral notebook to surprised {Ananya}, blurred couple in black shirt and red top walking away in background"
+    },
+    {
+      "filename": "ranbir_charming.jpg",
+      "seed": 1006,
+      "prompt": "{style}, charming close-up portrait of {Ranbir}, smiling gently and confidently as he asks a girl out on a date, warm golden bokeh"
+    },
+    {
+      "filename": "rohan_jealous.jpg",
+      "seed": 1007,
+      "prompt": "{style}, dramatic close-up of {Rohan} looking back in shocked disbelief and intense jealousy, brows furrowed, eyes wide, surprised girl in red top partially visible beside him"
+    },
+    {
+      "filename": "holding_hands_ending.jpg",
+      "seed": 1008,
+      "prompt": "{style}, romantic golden hour medium shot of {Ranbir} and {Ananya} holding hands and walking forward smiling happily at each other, holding a spiral notebook"
+    }
+  ]
+}

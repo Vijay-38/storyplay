@@ -1,0 +1,13 @@
+{
+  "model_name": "PersonaDialogueNet (Offline PyTorch)",
+  "dataset_size": 24,
+  "vocab_size": 72,
+  "epochs": 60,
+  "initial_loss": 3.1868,
+  "final_loss": 0.0003,
+  "accuracy_pct": 100.0,
+  "training_seconds": 0.35,
+  "device": "cpu",
+  "weights_path": "D:\\storyplay\\ai_backend\\models\\conversation_generator\\artifacts\\conversation_model.pt",
+  "trained_at": "2026-12-22 19:20:32"
+}

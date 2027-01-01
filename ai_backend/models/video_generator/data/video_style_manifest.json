@@ -1,0 +1,42 @@
+{
+  "model_family": "LTX-Video / Wan2.1 / AnimateDiff (SD1.5 LoRA)",
+  "style_trigger": "storyplay_3d_campus",
+  "resolution": [576, 1024],
+  "aspect_ratio": "9:16",
+  "fps": 16,
+  "num_frames": 49,
+  "samples": [
+    {
+      "image": "/scenes/caught_together.jpg",
+      "prompt": "storyplay_3d_campus, sunlit university corridor, handsome Indian guy in black shirt and girl in red crop top standing close, shallow depth of field, golden bokeh, slow cinematic push in"
+    },
+    {
+      "image": "/scenes/ananya_shocked.jpg",
+      "prompt": "storyplay_3d_campus, expressive 3D close-up of Indian college girl in pastel pink ribbed top looking shocked and betrayed, big brown eyes glistening, warm sunlit arched hallway"
+    },
+    {
+      "image": "/scenes/rohan_excuse.jpg",
+      "prompt": "storyplay_3d_campus, handsome guy gesturing defensively in black shirt while girl in red top leans on his shoulder with smirk, smooth camera pan right"
+    },
+    {
+      "image": "/scenes/ananya_crying.jpg",
+      "prompt": "storyplay_3d_campus, emotional close-up of Indian college girl with tears rolling down cheeks, soft golden backlighting, gentle camera zoom in"
+    },
+    {
+      "image": "/scenes/ranbir_catches_hand.jpg",
+      "prompt": "storyplay_3d_campus, charming college guy in crisp white shirt handing spiral notebook to surprised girl in pink top, couple walking away blurred in background"
+    },
+    {
+      "image": "/scenes/ranbir_charming.jpg",
+      "prompt": "storyplay_3d_campus, warm romantic close-up of Indian heartthrob in white open-collar shirt smiling softly in golden corridor bokeh"
+    },
+    {
+      "image": "/scenes/rohan_jealous.jpg",
+      "prompt": "storyplay_3d_campus, dramatic close-up of guy in black shirt turning back in shock and jealousy, brows furrowed, fast dramatic push in"
+    },
+    {
+      "image": "/scenes/holding_hands_ending.jpg",
+      "prompt": "storyplay_3d_campus, romantic golden hour hallway, guy in white shirt and girl in pink top holding hands walking forward smiling"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "model_name": "StoryPlay 3D Campus Video LoRA Profile",
+  "backend_local": "OpenCV + NumPy Offline Motion Renderer (CPU)",
+  "backend_gpu_lora": "LTX-Video / Wan2.1 / AnimateDiff (SD1.5 LoRA)",
+  "style_trigger": "storyplay_3d_campus",
+  "available_scenes": 8,
+  "verified_samples": 8,
+  "resolution": [
+    540,
+    960
+  ],
+  "gpu_training_ready": true,
+  "prepared_at": "2026-12-22 19:20:33"
+}
