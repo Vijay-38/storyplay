@@ -380,7 +380,7 @@ def kaggle_generate_full_episode(req: StoryGenerateRequest):
             "episode": episode,
         }
 
-    # 2. Generate 4 fresh key scene images tailored to this episode
+    # 2. Generate 7 DISTINCT 9:16 scene images (unique framing, angle & emotion per beat — no repeats!)
     ts = int(time.time())
     scenes_dir = BASE_DIR.parent / "public" / "scenes"
     scenes_dir.mkdir(parents=True, exist_ok=True)
@@ -389,30 +389,63 @@ def kaggle_generate_full_episode(req: StoryGenerateRequest):
 
     scene_specs = [
         {
-            "key": "opening",
+            "key": "opening_wide",
             "character": req.ex_boy,
-            "prompt": f"dramatic {vibe_text} scene in Indian college hallway, {title}, guy standing close to glamorous girl in red top while someone watches from afar, cinematic lighting",
-            "node_ids": ["intro_1", "intro_3"],
+            "prompt": f"wide establishing shot down a grand sunlit Indian college corridor, {title}, guy in black shirt laughing flirtatiously very close to girl in red top while students pass blurred in background, dramatic golden rays",
+            "node_ids": ["intro_1"],
         },
         {
-            "key": "lead_emotion",
+            "key": "shock_closeup",
             "character": req.protagonist,
-            "prompt": f"expressive close-up portrait reacting emotionally during {vibe_text}, {title}, grand sunlit Indian college corridor bokeh",
-            "node_ids": ["intro_2", "choice_1", "confront_1", "ending_solo"],
+            "prompt": f"extreme emotional close-up face shot, eyes wide in sudden shock and betrayal, parted lips, warm rim lighting in college hallway, {vibe_text}",
+            "node_ids": ["intro_2", "choice_1"],
         },
         {
-            "key": "crush_moment",
+            "key": "excuse_twoshot",
+            "character": req.ex_boy,
+            "prompt": f"medium over-the-shoulder two-shot, guy shrugging defensively with sly half-smile while girl in red top leans on his arm smirking knowingly, college locker wall background",
+            "node_ids": ["intro_3"],
+        },
+        {
+            "key": "confront_tears",
+            "character": req.protagonist,
+            "prompt": f"dramatic tight portrait, glistening tear on cheek yet fierce determined expression, backlit golden window light, shallow depth of field",
+            "node_ids": ["confront_1"],
+        },
+        {
+            "key": "crush_rescue",
             "character": req.rival_boy,
-            "prompt": f"warm charming smile looking softly toward camera during {vibe_text}, sunlit Indian college corridor, golden hour bokeh",
+            "prompt": f"cinematic side-angle medium shot, charming guy in crisp white shirt gently stepping forward holding out a notebook with a calm protective smile, blurred crowd staring behind him",
             "node_ids": ["rival_entry", "choice_2"],
         },
         {
-            "key": "ending_romance",
+            "key": "jealous_stare",
+            "character": req.ex_boy,
+            "prompt": f"intense low-angle close-up, guy turning sharply over his shoulder in shock and burning jealousy, jaw clenched, eyebrows furrowed, moody corridor contrast shadows",
+            "node_ids": ["jealousy_beat"],
+        },
+        {
+            "key": "finale_golden",
             "character": req.protagonist,
-            "prompt": f"happy romantic golden hour moment in Indian college hallway with handsome guy in white shirt holding hands, warm sunlight flare, {title}",
-            "node_ids": ["jealousy_beat", "ending_crush"],
+            "prompt": f"dreamy golden hour wide cinematic shot, girl smiling warmly with quiet confidence walking forward beside handsome guy in white shirt holding hands toward bright arched courtyard exit, lens flare",
+            "node_ids": ["ending_crush"],
         },
     ]
+
+    # Add stage-direction scene explanations so every beat builds suspense & curiosity
+    scene_notes = {
+        "intro_1": "12:15 PM · Golden sunlight fills the hallway — until something stops you cold.",
+        "intro_2": "Your heart skips a beat. Every word you practiced suddenly vanishes.",
+        "intro_3": "He shrugs too fast. Maya's smirk says this isn't the first time.",
+        "confront_1": "Nearby students stop talking and turn to watch.",
+        "rival_entry": "A hush falls over the corridor. The campus heartthrob just stepped in.",
+        "jealousy_beat": "For the first time all semester, Rohan's smile disappears completely.",
+        "ending_crush": "Everyone watches in silence as you step into golden hour — on your terms.",
+        "ending_solo": "Pin-drop silence. Neither of them expected you to walk away smiling.",
+    }
+    for nid, note in scene_notes.items():
+        if nid in episode["nodes"]:
+            episode["nodes"][nid]["sceneNote"] = note
 
     generated_urls: dict[str, str] = {}
     t_img = time.time()
@@ -470,11 +503,12 @@ class TTSRequest(BaseModel):
 
 
 VOICE_MAP = {
-    "Ananya": ("en-IN-NeerjaNeural", "+4%", "+2Hz"),
-    "Maya": ("hi-IN-SwaraNeural", "+6%", "+0Hz"),
-    "Ranbir": ("en-IN-PrabhatNeural", "-4%", "-4Hz"),
-    "Rohan": ("hi-IN-MadhurNeural", "+3%", "-2Hz"),
-    "": ("en-IN-NeerjaNeural", "-2%", "+0Hz"),
+    # Hindi Neural voices pronounce Roman-script Hinglish MUCH more warmly and naturally than en-IN!
+    "Ananya": ("hi-IN-SwaraNeural", "+2%", "+4Hz"),
+    "Maya": ("hi-IN-SwaraNeural", "+6%", "-3Hz"),
+    "Ranbir": ("hi-IN-MadhurNeural", "-4%", "-5Hz"),
+    "Rohan": ("hi-IN-MadhurNeural", "+4%", "+2Hz"),
+    "": ("hi-IN-SwaraNeural", "-3%", "-2Hz"),
 }
 
 

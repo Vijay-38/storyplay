@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { INITIAL_STATS, STORY_META, STORY_NODES, TOTAL_BEATS } from './data/story.js';
-import { soundEngine, speakLine, stopSpeaking } from './audio/soundEngine.js';
+import { preloadLineAudio, soundEngine, speakLine, stopSpeaking } from './audio/soundEngine.js';
 import AIStudio from './components/AIStudio.jsx';
 
 function IconPause() {
@@ -246,6 +246,10 @@ export default function App() {
         speechFinishedAtRef.current = performance.now();
         setIsSpeaking(false);
       });
+      // Preload next beat's MP3 audio in background so voice plays with zero gap!
+      if (currentNode.next && activeNodes[currentNode.next]?.line) {
+        preloadLineAudio(activeNodes[currentNode.next].line, activeNodes[currentNode.next].speaker);
+      }
     } else {
       speechDoneRef.current = true;
       speechFinishedAtRef.current = performance.now();
@@ -618,6 +622,9 @@ export default function App() {
         {/* DIALOGUE SUBTITLE BAR */}
         {phase === 'playing' && currentNode?.type !== 'choice' && currentNode?.line && (
           <div className="subtitle-wrap" onClick={handleTapAdvance}>
+            {currentNode.sceneNote && (
+              <div className="scene-note-pill">{currentNode.sceneNote}</div>
+            )}
             <div className="subtitle-card">
               {currentNode.speaker && <div className="speaker-tag">{currentNode.speaker}</div>}
               <p className="dialogue-text">{currentNode.line}</p>

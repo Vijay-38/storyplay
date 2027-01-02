@@ -235,6 +235,27 @@ export function getVoiceSummary() {
 let activeAudio = null;
 let activeAudioUrl = null;
 let speakRequestId = 0;
+const ttsBlobCache = new Map();
+
+async function fetchTtsBlob(cleanText, speaker) {
+  const key = `${speaker || ''}|${cleanText}`;
+  if (ttsBlobCache.has(key)) return ttsBlobCache.get(key);
+  const res = await fetch('http://127.0.0.1:8000/api/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: cleanText, speaker: speaker || '' }),
+  });
+  if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+  const blob = await res.blob();
+  ttsBlobCache.set(key, blob);
+  return blob;
+}
+
+export function preloadLineAudio(text, speaker) {
+  const cleanText = (text || '').replace(/\*\*/g, '').replace(/…/g, '... ').replace(/\s+/g, ' ').trim();
+  if (!cleanText) return;
+  fetchTtsBlob(cleanText, speaker).catch(() => {});
+}
 
 export function speakLine(text, speaker, enabled, onEnd) {
   speakRequestId += 1;
@@ -262,23 +283,16 @@ export function speakLine(text, speaker, enabled, onEnd) {
     return;
   }
 
-  // Try studio-quality Indian Neural TTS (edge-tts via FastAPI /api/tts) FIRST!
-  fetch('http://127.0.0.1:8000/api/tts', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: cleanText, speaker: speaker || '' }),
-  })
-    .then((res) => {
-      if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-      return res.blob();
-    })
+  // Use studio-quality Hindi Neural TTS (hi-IN-SwaraNeural / hi-IN-MadhurNeural) via /api/tts!
+  // Wait cleanly for the MP3 so voices never fall back to robotic browser speech prematurely.
+  fetchTtsBlob(cleanText, speaker)
     .then((blob) => {
       if (reqId !== speakRequestId) return;
       const url = URL.createObjectURL(blob);
       activeAudioUrl = url;
       const audio = new Audio(url);
       activeAudio = audio;
-      audio.volume = 0.95;
+      audio.volume = 0.96;
       audio.onended = () => {
         if (reqId !== speakRequestId) return;
         stopAudioOnly();
@@ -287,12 +301,12 @@ export function speakLine(text, speaker, enabled, onEnd) {
       audio.onerror = () => {
         if (reqId !== speakRequestId) return;
         stopAudioOnly();
-        speakBrowserFallback(cleanText, speaker, onEnd);
+        if (onEnd) onEnd();
       };
       audio.play().catch(() => {
         if (reqId !== speakRequestId) return;
         stopAudioOnly();
-        speakBrowserFallback(cleanText, speaker, onEnd);
+        if (onEnd) onEnd();
       });
     })
     .catch(() => {
