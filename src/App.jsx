@@ -79,8 +79,10 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [customChoice, setCustomChoice] = useState('');
+  const [submittedCustomChoice, setSubmittedCustomChoice] = useState('');
   const [customLoading, setCustomLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const customAbortRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [beatProgress, setBeatProgress] = useState(0);
@@ -150,6 +152,8 @@ export default function App() {
       setPaused(false);
       setMenuOpen(false);
       setSelectedOption(null);
+    setSubmittedCustomChoice('');
+    setCustomLoading(false);
       setTransitionKey((k) => k + 1);
       setPhase('playing');
     } catch {
@@ -182,6 +186,8 @@ export default function App() {
         setHistory((prev) => [...prev, { nodeId, stats: { ...stats } }]);
       }
       setSelectedOption(null);
+    setSubmittedCustomChoice('');
+    setCustomLoading(false);
       beatProgressRef.current = 0;
       setBeatProgress(0);
       setActiveMeter(null);
@@ -319,6 +325,8 @@ export default function App() {
     setPaused(false);
     setMenuOpen(false);
     setSelectedOption(null);
+    setSubmittedCustomChoice('');
+    setCustomLoading(false);
     setActiveMeter(null);
     setTransitionKey((k) => k + 1);
     setPhase('playing');
@@ -348,6 +356,8 @@ export default function App() {
     const action = customChoice.trim();
     if (!action || customLoading || selectedOption) return;
 
+    setSubmittedCustomChoice(action);
+    setSelectedOption('__custom__');
     setCustomLoading(true);
     soundEngine.playSfx('choice');
     setChoicesMade((prev) => [...prev, { prompt: currentNode.prompt, label: action }]);
@@ -361,10 +371,15 @@ export default function App() {
     const reactor = currentNode.id === 'choice_2' ? 'Ranbir' : 'Rohan';
     const liveNodeId = `live_${Date.now()}`;
 
+    const controller = new AbortController();
+    customAbortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+
     try {
       const res = await fetch('http://127.0.0.1:8000/api/kaggle/custom-turn', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           action,
           character: reactor,
@@ -373,6 +388,7 @@ export default function App() {
           generate_image: true,
         }),
       });
+      clearTimeout(timeoutId);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
@@ -393,10 +409,13 @@ export default function App() {
         },
       }));
       setCustomChoice('');
+      setSubmittedCustomChoice('');
       setCustomLoading(false);
       goToNode(liveNodeId);
     } catch {
+      clearTimeout(timeoutId);
       setCustomChoice('');
+      setSubmittedCustomChoice('');
       setCustomLoading(false);
       showToast({ text: `You chose: ${action}`, icon: 'sparkle' });
       goToNode(fallbackNext);
@@ -416,6 +435,8 @@ export default function App() {
       setBeatProgress(0);
       setActiveMeter(null);
       setSelectedOption(null);
+    setSubmittedCustomChoice('');
+    setCustomLoading(false);
       setNodeId(prev.nodeId);
       setTransitionKey((k) => k + 1);
       return;
@@ -443,6 +464,8 @@ export default function App() {
     setPaused(false);
     setMenuOpen(false);
     setSelectedOption(null);
+    setSubmittedCustomChoice('');
+    setCustomLoading(false);
     setActiveMeter(null);
     setTransitionKey((k) => k + 1);
     setPhase('playing');
@@ -631,6 +654,16 @@ export default function App() {
                   </button>
                 );
               })}
+              {submittedCustomChoice && (
+                <button type="button" className="choice-btn is-selected">
+                  <span className="choice-badge">✦</span>
+                  <span className="choice-copy">
+                    <span className="choice-label">{submittedCustomChoice}</span>
+                    <span className="choice-effect">Your custom choice · Live AI reacting</span>
+                  </span>
+                  <span className="choice-check">✓</span>
+                </button>
+              )}
             </div>
 
             <form className="custom-choice-form" onSubmit={handleCustomChoiceSubmit}>
@@ -651,7 +684,24 @@ export default function App() {
               </button>
             </form>
             {customLoading && (
-              <div className="custom-choice-status">Generating live dialogue &amp; image…</div>
+              <div className="custom-choice-status" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>Generating live dialogue &amp; image…</span>
+                <button
+                  type="button"
+                  style={{
+                    background: 'rgba(255,255,255,0.2)',
+                    border: 'none',
+                    color: '#fff',
+                    borderRadius: 999,
+                    padding: '3px 10px',
+                    fontSize: 11,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => customAbortRef.current?.abort()}
+                >
+                  Continue Now →
+                </button>
+              </div>
             )}
           </section>
         )}

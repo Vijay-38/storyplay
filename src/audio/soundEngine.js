@@ -232,29 +232,102 @@ export function getVoiceSummary() {
   };
 }
 
+let activeAudio = null;
+let activeAudioUrl = null;
+let speakRequestId = 0;
+
 export function speakLine(text, speaker, enabled, onEnd) {
+  speakRequestId += 1;
+  const reqId = speakRequestId;
+
   if (resumeTimer) {
     clearInterval(resumeTimer);
     resumeTimer = null;
   }
-  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+  stopAudioOnly();
+
+  if (!enabled) {
+    if (onEnd) onEnd();
+    return;
+  }
+
+  const cleanText = (text || '')
+    .replace(/\*\*/g, '')
+    .replace(/…/g, '... ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleanText) {
+    if (onEnd) onEnd();
+    return;
+  }
+
+  // Try studio-quality Indian Neural TTS (edge-tts via FastAPI /api/tts) FIRST!
+  fetch('http://127.0.0.1:8000/api/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: cleanText, speaker: speaker || '' }),
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+      return res.blob();
+    })
+    .then((blob) => {
+      if (reqId !== speakRequestId) return;
+      const url = URL.createObjectURL(blob);
+      activeAudioUrl = url;
+      const audio = new Audio(url);
+      activeAudio = audio;
+      audio.volume = 0.95;
+      audio.onended = () => {
+        if (reqId !== speakRequestId) return;
+        stopAudioOnly();
+        if (onEnd) onEnd();
+      };
+      audio.onerror = () => {
+        if (reqId !== speakRequestId) return;
+        stopAudioOnly();
+        speakBrowserFallback(cleanText, speaker, onEnd);
+      };
+      audio.play().catch(() => {
+        if (reqId !== speakRequestId) return;
+        stopAudioOnly();
+        speakBrowserFallback(cleanText, speaker, onEnd);
+      });
+    })
+    .catch(() => {
+      if (reqId !== speakRequestId) return;
+      speakBrowserFallback(cleanText, speaker, onEnd);
+    });
+}
+
+function stopAudioOnly() {
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.src = '';
+    } catch {
+      // ignore
+    }
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioUrl);
+    } catch {
+      // ignore
+    }
+    activeAudioUrl = null;
+  }
+}
+
+function speakBrowserFallback(cleanText, speaker, onEnd) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     if (onEnd) onEnd();
     return;
   }
   try {
     window.speechSynthesis.cancel();
-    if (!text) {
-      if (onEnd) onEnd();
-      return;
-    }
-
-    // Soften markdown/ellipses so TTS pauses naturally instead of reading symbols
-    const cleanText = text
-      .replace(/\*\*/g, '')
-      .replace(/…/g, '... ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
     const utterance = new SpeechSynthesisUtterance(cleanText);
     const chosenVoice = pickVoiceForSpeaker(speaker);
     if (chosenVoice) {
@@ -263,24 +336,8 @@ export function speakLine(text, speaker, enabled, onEnd) {
     } else {
       utterance.lang = 'en-IN';
     }
-
-    if (speaker === 'Ananya') {
-      utterance.pitch = 1.08;
-      utterance.rate = 0.96;
-    } else if (speaker === 'Maya') {
-      utterance.pitch = 1.0;
-      utterance.rate = 1.03;
-    } else if (speaker === 'Rohan') {
-      utterance.pitch = 0.88;
-      utterance.rate = 1.01;
-    } else if (speaker === 'Ranbir') {
-      utterance.pitch = 0.82;
-      utterance.rate = 0.91;
-    } else {
-      utterance.pitch = 0.96;
-      utterance.rate = 0.95;
-    }
-
+    utterance.pitch = speaker === 'Ananya' ? 1.08 : speaker === 'Maya' ? 1.0 : speaker === 'Rohan' ? 0.88 : speaker === 'Ranbir' ? 0.82 : 0.96;
+    utterance.rate = speaker === 'Ranbir' ? 0.91 : speaker === 'Maya' ? 1.03 : 0.97;
     utterance.volume = 0.92;
 
     let finished = false;
@@ -293,22 +350,15 @@ export function speakLine(text, speaker, enabled, onEnd) {
       }
       if (onEnd) onEnd();
     };
-
     utterance.onend = finish;
     utterance.onerror = finish;
-
-    // Chrome/Edge workaround: prevent long utterances from stalling silently
     resumeTimer = setInterval(() => {
       if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
     }, 4000);
-
-    // Slight delay after cancel() so Chromium reliably fires onstart/onend
     setTimeout(() => {
-      if (!finished) {
-        window.speechSynthesis.speak(utterance);
-      }
+      if (!finished) window.speechSynthesis.speak(utterance);
     }, 40);
   } catch {
     if (onEnd) onEnd();
@@ -316,6 +366,8 @@ export function speakLine(text, speaker, enabled, onEnd) {
 }
 
 export function stopSpeaking() {
+  speakRequestId += 1;
+  stopAudioOnly();
   if (resumeTimer) {
     clearInterval(resumeTimer);
     resumeTimer = null;

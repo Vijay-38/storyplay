@@ -464,6 +464,47 @@ class CustomTurnRequest(BaseModel):
     generate_image: bool = True
 
 
+class TTSRequest(BaseModel):
+    text: str
+    speaker: str = "Ananya"
+
+
+VOICE_MAP = {
+    "Ananya": ("en-IN-NeerjaNeural", "+4%", "+2Hz"),
+    "Maya": ("hi-IN-SwaraNeural", "+6%", "+0Hz"),
+    "Ranbir": ("en-IN-PrabhatNeural", "-4%", "-4Hz"),
+    "Rohan": ("hi-IN-MadhurNeural", "+3%", "-2Hz"),
+    "": ("en-IN-NeerjaNeural", "-2%", "+0Hz"),
+}
+
+
+@app.post("/api/tts")
+async def generate_tts(req: TTSRequest):
+    """Synthesize realistic Indian Neural MP3 voiceover via edge-tts (zero API key required)."""
+    import hashlib
+    import edge_tts
+    from fastapi.responses import FileResponse
+
+    clean = req.text.replace("**", "").replace("…", "...").strip()
+    if not clean:
+        raise HTTPException(status_code=400, detail="Text is empty.")
+
+    voice, rate, pitch = VOICE_MAP.get(req.speaker, VOICE_MAP[""])
+    tts_dir = GENERATED_DIR / "tts"
+    tts_dir.mkdir(parents=True, exist_ok=True)
+    key = hashlib.md5(f"{req.speaker}|{voice}|{clean}".encode("utf-8")).hexdigest()[:16]
+    out_path = tts_dir / f"{key}.mp3"
+
+    if not out_path.exists():
+        try:
+            communicate = edge_tts.Communicate(clean, voice=voice, rate=rate, pitch=pitch)
+            await communicate.save(str(out_path))
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"edge-tts failed: {exc}")
+
+    return FileResponse(str(out_path), media_type="audio/mpeg", filename=out_path.name)
+
+
 @app.post("/api/kaggle/custom-turn")
 def kaggle_custom_turn(req: CustomTurnRequest):
     """React live to a player's custom typed choice with AI-generated Hinglish dialogue + optional live 9:16 image."""
@@ -497,7 +538,7 @@ def kaggle_custom_turn(req: CustomTurnRequest):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(http_req, timeout=60) as resp:
+            with urllib.request.urlopen(http_req, timeout=25) as resp:
                 dlg_data = json.loads(resp.read().decode("utf-8"))
             lines = dlg_data.get("lines") or []
             if lines:
@@ -506,7 +547,6 @@ def kaggle_custom_turn(req: CustomTurnRequest):
         except Exception:
             pass
     else:
-        # Offline fallback via local PersonaDialogueNet
         local_dlg = conv_model.generate_dialogue(
             character=req.character,
             emotion="shocked",
@@ -537,7 +577,7 @@ def kaggle_custom_turn(req: CustomTurnRequest):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(img_req, timeout=90) as resp:
+            with urllib.request.urlopen(img_req, timeout=45) as resp:
                 img_data = json.loads(resp.read().decode("utf-8"))
             scenes_dir = BASE_DIR.parent / "public" / "scenes"
             scenes_dir.mkdir(parents=True, exist_ok=True)
