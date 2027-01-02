@@ -310,8 +310,9 @@ def kaggle_generate_live(req: KaggleGenerateLiveRequest):
     }
 
 
-# --- Kaggle Live Story & Dialogue LLM Proxy (Qwen2.5-3B-Instruct) ---
+# --- Kaggle Live Story & Dialogue LLM Proxy (Gemma 2 9B / Qwen) ---
 KAGGLE_STORY_STATE: dict[str, Any] = {"url": "", "connected": False, "gpu": "", "model": ""}
+KAGGLE_TTS_STATE: dict[str, Any] = {"url": "", "connected": False, "gpu": "", "model": ""}
 
 
 @app.get("/api/kaggle/story/status")
@@ -338,7 +339,7 @@ def kaggle_story_connect(req: KaggleConnectRequest):
                 "model": data.get("story_model") or data.get("model", "Gemma 2 9B"),
             }
         )
-        # If this is the unified dual Kaggle server, auto-connect Live Image AI too!
+        # If this is the unified dual/triple Kaggle server, auto-connect Image Gen & TTS too!
         if data.get("image_model"):
             KAGGLE_LIVE_STATE.update(
                 {
@@ -348,7 +349,21 @@ def kaggle_story_connect(req: KaggleConnectRequest):
                     "model": data.get("image_model"),
                 }
             )
-        return {"ok": True, **KAGGLE_STORY_STATE, "dual_image_connected": bool(data.get("image_model"))}
+        if data.get("tts_model"):
+            KAGGLE_TTS_STATE.update(
+                {
+                    "url": url,
+                    "connected": True,
+                    "gpu": data.get("gpu", "Kaggle GPU"),
+                    "model": data.get("tts_model"),
+                }
+            )
+        return {
+            "ok": True,
+            **KAGGLE_STORY_STATE,
+            "dual_image_connected": bool(data.get("image_model")),
+            "tts_connected": bool(data.get("tts_model")),
+        }
     except Exception as exc:
         KAGGLE_STORY_STATE.update({"url": url, "connected": False, "gpu": "", "model": ""})
         raise HTTPException(status_code=502, detail=f"Could not reach Kaggle Story LLM server: {exc}")
@@ -514,8 +529,11 @@ VOICE_MAP = {
 
 @app.post("/api/tts")
 async def generate_tts(req: TTSRequest):
-    """Synthesize realistic Indian Neural MP3 voiceover via edge-tts (zero API key required)."""
+    """Synthesize emotional Indian Neural voiceover via Kaggle Indic Parler-TTS, falling back to edge-tts."""
+    import base64
     import hashlib
+    import json
+    import urllib.request
     import edge_tts
     from fastapi.responses import FileResponse
 
@@ -523,9 +541,33 @@ async def generate_tts(req: TTSRequest):
     if not clean:
         raise HTTPException(status_code=400, detail="Text is empty.")
 
-    voice, rate, pitch = VOICE_MAP.get(req.speaker, VOICE_MAP[""])
     tts_dir = GENERATED_DIR / "tts"
     tts_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Try emotional Indic Parler-TTS on connected Kaggle GPU first
+    if KAGGLE_TTS_STATE.get("connected") and KAGGLE_TTS_STATE.get("url"):
+        parler_key = hashlib.md5(f"parler|{req.speaker}|{clean}".encode("utf-8")).hexdigest()[:16]
+        wav_path = tts_dir / f"{parler_key}.wav"
+        if wav_path.exists():
+            return FileResponse(str(wav_path), media_type="audio/wav", filename=wav_path.name)
+        try:
+            payload = json.dumps({"text": clean, "speaker": req.speaker}).encode("utf-8")
+            http_req = urllib.request.Request(
+                f"{KAGGLE_TTS_STATE['url']}/tts",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(http_req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            if data.get("audio_base64"):
+                wav_path.write_bytes(base64.b64decode(data["audio_base64"]))
+                return FileResponse(str(wav_path), media_type="audio/wav", filename=wav_path.name)
+        except Exception:
+            pass
+
+    # 2. Fallback to Hindi Neural edge-tts (unlimited, fast)
+    voice, rate, pitch = VOICE_MAP.get(req.speaker, VOICE_MAP[""])
     key = hashlib.md5(f"{req.speaker}|{voice}|{clean}".encode("utf-8")).hexdigest()[:16]
     out_path = tts_dir / f"{key}.mp3"
 
@@ -534,7 +576,7 @@ async def generate_tts(req: TTSRequest):
             communicate = edge_tts.Communicate(clean, voice=voice, rate=rate, pitch=pitch)
             await communicate.save(str(out_path))
         except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"edge-tts failed: {exc}")
+            raise HTTPException(status_code=502, detail=f"TTS failed: {exc}")
 
     return FileResponse(str(out_path), media_type="audio/mpeg", filename=out_path.name)
 
