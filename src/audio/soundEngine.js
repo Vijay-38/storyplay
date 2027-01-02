@@ -165,33 +165,78 @@ class SoundEngine {
 
 export const soundEngine = new SoundEngine();
 
-const FEMALE_HINTS = ['female', 'zira', 'heera', 'aria', 'jenny', 'samantha', 'victoria', 'veena', 'lekha', 'neerja', 'google हिन्दी'];
-const MALE_HINTS = ['male', 'david', 'ravi', 'mark', 'guy', 'ryan', 'prabhat', 'daniel', 'george', 'alex'];
+const FEMALE_HINTS = ['neerja', 'swara', 'heera', 'aria', 'jenny', 'zira', 'samantha', 'victoria', 'veena', 'lekha', 'female', 'woman', 'kavya'];
+const MALE_HINTS = ['prabhat', 'madhur', 'ravi', 'guy', 'ryan', 'david', 'mark', 'daniel', 'george', 'alex', 'male', 'man', 'arjun'];
+
+let cachedVoices = [];
+let resumeTimer = null;
+
+function refreshVoices() {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const list = window.speechSynthesis.getVoices() || [];
+  if (list.length) cachedVoices = list;
+  return cachedVoices;
+}
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  refreshVoices();
+  window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+}
+
+function scoreVoice(voice, isFemale, isMale) {
+  const name = voice.name.toLowerCase();
+  const lang = (voice.lang || '').toLowerCase();
+  let score = 0;
+
+  // Strongly prefer Natural / Neural / Online voices (Edge & Chrome realistic voices)
+  if (/natural|neural|online|google/i.test(voice.name)) score += 60;
+  // Prefer Indian English / Hindi voices for Hinglish pronunciation
+  if (lang === 'en-in') score += 50;
+  else if (lang === 'hi-in') score += 45;
+  else if (lang.startsWith('en-')) score += 20;
+
+  // Match gender cleanly
+  if (isFemale && FEMALE_HINTS.some((h) => name.includes(h))) score += 40;
+  if (isMale && MALE_HINTS.some((h) => name.includes(h))) score += 40;
+  // Penalize obvious wrong gender
+  if (isFemale && MALE_HINTS.some((h) => name.includes(h))) score -= 25;
+  if (isMale && FEMALE_HINTS.some((h) => name.includes(h))) score -= 25;
+
+  return score;
+}
 
 function pickVoiceForSpeaker(speaker) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
+  const voices = refreshVoices();
   if (!voices.length) return null;
 
   const isFemale = speaker === 'Ananya' || speaker === 'Maya';
   const isMale = speaker === 'Rohan' || speaker === 'Ranbir';
 
-  // Prefer Indian English / Hindi voices first
-  const indianVoices = voices.filter((v) => /en-in|hi-in/i.test(v.lang));
-  const pool = indianVoices.length ? indianVoices : voices;
+  let best = voices[0];
+  let bestScore = -999;
+  for (const v of voices) {
+    const s = scoreVoice(v, isFemale, isMale);
+    if (s > bestScore) {
+      bestScore = s;
+      best = v;
+    }
+  }
+  return best;
+}
 
-  if (isFemale) {
-    const match = pool.find((v) => FEMALE_HINTS.some((h) => v.name.toLowerCase().includes(h)));
-    if (match) return match;
-  }
-  if (isMale) {
-    const match = pool.find((v) => MALE_HINTS.some((h) => v.name.toLowerCase().includes(h)));
-    if (match) return match;
-  }
-  return indianVoices[0] || voices.find((v) => /^en/i.test(v.lang)) || voices[0];
+export function getVoiceSummary() {
+  return {
+    ananya: pickVoiceForSpeaker('Ananya')?.name || 'Default',
+    ranbir: pickVoiceForSpeaker('Ranbir')?.name || 'Default',
+    rohan: pickVoiceForSpeaker('Rohan')?.name || 'Default',
+  };
 }
 
 export function speakLine(text, speaker, enabled, onEnd) {
+  if (resumeTimer) {
+    clearInterval(resumeTimer);
+    resumeTimer = null;
+  }
   if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
     if (onEnd) onEnd();
     return;
@@ -202,7 +247,15 @@ export function speakLine(text, speaker, enabled, onEnd) {
       if (onEnd) onEnd();
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(text);
+
+    // Soften markdown/ellipses so TTS pauses naturally instead of reading symbols
+    const cleanText = text
+      .replace(/\*\*/g, '')
+      .replace(/…/g, '... ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
     const chosenVoice = pickVoiceForSpeaker(speaker);
     if (chosenVoice) {
       utterance.voice = chosenVoice;
@@ -212,34 +265,61 @@ export function speakLine(text, speaker, enabled, onEnd) {
     }
 
     if (speaker === 'Ananya') {
-      utterance.pitch = 1.14;
-      utterance.rate = 0.98;
+      utterance.pitch = 1.08;
+      utterance.rate = 0.96;
     } else if (speaker === 'Maya') {
-      utterance.pitch = 1.02;
-      utterance.rate = 1.05;
+      utterance.pitch = 1.0;
+      utterance.rate = 1.03;
     } else if (speaker === 'Rohan') {
-      utterance.pitch = 0.84;
-      utterance.rate = 1.04;
+      utterance.pitch = 0.88;
+      utterance.rate = 1.01;
     } else if (speaker === 'Ranbir') {
-      utterance.pitch = 0.78;
-      utterance.rate = 0.92;
+      utterance.pitch = 0.82;
+      utterance.rate = 0.91;
     } else {
       utterance.pitch = 0.96;
-      utterance.rate = 0.96;
+      utterance.rate = 0.95;
     }
 
-    utterance.volume = 0.85;
-    if (onEnd) {
-      utterance.onend = () => onEnd();
-      utterance.onerror = () => onEnd();
-    }
-    window.speechSynthesis.speak(utterance);
+    utterance.volume = 0.92;
+
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (resumeTimer) {
+        clearInterval(resumeTimer);
+        resumeTimer = null;
+      }
+      if (onEnd) onEnd();
+    };
+
+    utterance.onend = finish;
+    utterance.onerror = finish;
+
+    // Chrome/Edge workaround: prevent long utterances from stalling silently
+    resumeTimer = setInterval(() => {
+      if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+    }, 4000);
+
+    // Slight delay after cancel() so Chromium reliably fires onstart/onend
+    setTimeout(() => {
+      if (!finished) {
+        window.speechSynthesis.speak(utterance);
+      }
+    }, 40);
   } catch {
     if (onEnd) onEnd();
   }
 }
 
 export function stopSpeaking() {
+  if (resumeTimer) {
+    clearInterval(resumeTimer);
+    resumeTimer = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();

@@ -94,6 +94,9 @@ export default function App() {
 
   const toastTimerRef = useRef(null);
   const appliedMeterRef = useRef(null);
+  const speechDoneRef = useRef(true);
+  const speechFinishedAtRef = useRef(0);
+  const beatProgressRef = useRef(0);
   const currentNode = activeNodes[nodeId];
 
   // Load last active session from localStorage on startup so progress survives refresh/Kaggle stop
@@ -179,6 +182,7 @@ export default function App() {
         setHistory((prev) => [...prev, { nodeId, stats: { ...stats } }]);
       }
       setSelectedOption(null);
+      beatProgressRef.current = 0;
       setBeatProgress(0);
       setActiveMeter(null);
       appliedMeterRef.current = null;
@@ -228,36 +232,52 @@ export default function App() {
     }
 
     if (voiceEnabled && !muted && currentNode.line) {
+      speechDoneRef.current = false;
+      speechFinishedAtRef.current = 0;
       setIsSpeaking(true);
       speakLine(currentNode.line, currentNode.speaker, true, () => {
+        speechDoneRef.current = true;
+        speechFinishedAtRef.current = performance.now();
         setIsSpeaking(false);
       });
     } else {
+      speechDoneRef.current = true;
+      speechFinishedAtRef.current = performance.now();
       setIsSpeaking(false);
       stopSpeaking();
     }
 
     return () => {
+      speechDoneRef.current = true;
       setIsSpeaking(false);
       stopSpeaking();
     };
   }, [phase, nodeId, currentNode, voiceEnabled, muted, showToast]);
 
-  // Auto-advance timer with dynamic reading speed based on dialogue length
+  // Auto-advance timer with dynamic reading speed — NEVER cuts off before voiceover completes
   useEffect(() => {
     if (phase !== 'playing' || paused || menuOpen || customLoading || !currentNode) return;
     if (currentNode.type === 'choice') return;
 
     const duration = calcDialogueDuration(currentNode.line, currentNode.duration);
-    let start = performance.now();
-    let pausedElapsed = beatProgress * duration;
+    const start = performance.now();
+    const pausedElapsed = beatProgressRef.current * duration;
+    const mustWaitVoice = Boolean(voiceEnabled && !muted && currentNode.line);
     let rafId;
 
     const tick = (now) => {
       const elapsed = now - start + pausedElapsed;
       const ratio = Math.min(1, elapsed / duration);
+      beatProgressRef.current = ratio;
       setBeatProgress(ratio);
-      if (ratio >= 1 && !isSpeaking) {
+
+      const voiceReady =
+        !mustWaitVoice ||
+        (speechDoneRef.current &&
+          (speechFinishedAtRef.current === 0 || now - speechFinishedAtRef.current >= 550));
+
+      if (ratio >= 1 && voiceReady) {
+        beatProgressRef.current = 0;
         if (currentNode.type === 'ending') {
           setPhase('ending');
         } else if (currentNode.next) {
@@ -270,7 +290,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, paused, menuOpen, customLoading, isSpeaking, nodeId, currentNode, goToNode]);
+  }, [phase, paused, menuOpen, customLoading, voiceEnabled, muted, nodeId, currentNode, goToNode]);
 
   // Keep sound engine mute synced
   useEffect(() => {
