@@ -150,7 +150,7 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
           ex_boy: exBoy,
         }),
       },
-      'Writing fresh Hinglish story with Qwen 3B...'
+      'Writing fresh Hinglish story with live LLM...'
     );
     if (data?.episode?.nodes) {
       setGeneratedEpisode(data.episode);
@@ -398,7 +398,7 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
                   onClick={handleGenerateStoryLiveLlm}
                   disabled={!!busy || !storyLlmStatus?.connected}
                 >
-                  Generate with Qwen 3B
+                  Generate Live Episode
                 </button>
               </div>
 

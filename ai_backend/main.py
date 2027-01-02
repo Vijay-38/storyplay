@@ -371,6 +371,16 @@ def kaggle_story_generate(req: StoryGenerateRequest):
     )
     try:
         with urllib.request.urlopen(http_req, timeout=120) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            data = json.loads(resp.read().decode("utf-8"))
+            # Strip stray markdown bold/italic asterisks emitted by LLMs in labels/dialogue
+            def _clean(obj):
+                if isinstance(obj, str):
+                    return obj.replace("**", "").strip()
+                if isinstance(obj, list):
+                    return [_clean(i) for i in obj]
+                if isinstance(obj, dict):
+                    return {k: _clean(v) for k, v in obj.items()}
+                return obj
+            return _clean(data)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Kaggle Story LLM generation failed: {exc}")
