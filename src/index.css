@@ -1162,3 +1162,53 @@ body,
   color: #ffdbe4;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
 }
+
+/* Saved Episodes Library */
+.saved-ep-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  margin-top: 6px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.saved-ep-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-ep-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saved-ep-date {
+  font-size: 10.5px;
+  color: rgba(255, 224, 232, 0.55);
+}
+
+.saved-ep-play {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.saved-ep-del {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+}
+
+.saved-ep-del:hover {
+  background: rgba(239, 68, 68, 0.35);
+  color: #fff;
+}

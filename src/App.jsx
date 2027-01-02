@@ -96,6 +96,64 @@ export default function App() {
   const appliedMeterRef = useRef(null);
   const currentNode = activeNodes[nodeId];
 
+  // Load last active session from localStorage on startup so progress survives refresh/Kaggle stop
+  const [hasSavedSession, setHasSavedSession] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem('storyplay_last_session'));
+    } catch {
+      return false;
+    }
+  });
+
+  // Auto-save active session (episode nodes, current beat, stats, choices)
+  useEffect(() => {
+    if (phase === 'title') return;
+    try {
+      localStorage.setItem(
+        'storyplay_last_session',
+        JSON.stringify({
+          meta: activeMeta,
+          nodes: activeNodes,
+          totalBeats: activeTotalBeats,
+          nodeId,
+          stats,
+          choicesMade,
+          savedAt: Date.now(),
+        })
+      );
+      setHasSavedSession(true);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [phase, activeMeta, activeNodes, activeTotalBeats, nodeId, stats, choicesMade]);
+
+  const handleResumeSession = () => {
+    try {
+      const raw = localStorage.getItem('storyplay_last_session');
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved?.nodes?.[saved.nodeId]) return;
+      soundEngine.ensureContext();
+      soundEngine.startAmbient();
+      soundEngine.playSfx('choice');
+      setActiveMeta(saved.meta || STORY_META);
+      setActiveNodes(saved.nodes);
+      setActiveTotalBeats(saved.totalBeats || TOTAL_BEATS);
+      setStats(saved.stats || INITIAL_STATS);
+      setChoicesMade(saved.choicesMade || []);
+      setNodeId(saved.nodeId);
+      setHistory([]);
+      setBeatProgress(0);
+      setPaused(false);
+      setMenuOpen(false);
+      setSelectedOption(null);
+      setTransitionKey((k) => k + 1);
+      setPhase('playing');
+    } catch {
+      setHasSavedSession(false);
+    }
+  };
+
   // Preload all scene images once mounted
   useEffect(() => {
     const urls = [...new Set(Object.values(activeNodes).map((n) => n.scene))];
@@ -500,6 +558,11 @@ export default function App() {
               <button type="button" className="cta-btn" onClick={handleStart}>
                 Play Episode <span>→</span>
               </button>
+              {hasSavedSession && (
+                <button type="button" className="studio-launch-btn" onClick={handleResumeSession}>
+                  ↺ Resume Saved Story
+                </button>
+              )}
               <button type="button" className="studio-launch-btn" onClick={() => setStudioOpen(true)}>
                 ✦ AI Studio (3 Offline Models)
               </button>

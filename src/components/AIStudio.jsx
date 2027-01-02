@@ -60,6 +60,58 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
   const [liveSeed, setLiveSeed] = useState(-1);
   const [liveResult, setLiveResult] = useState(null);
 
+  // Saved Episodes library (persisted in localStorage so nothing is lost when Kaggle stops)
+  const [savedEpisodes, setSavedEpisodes] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('storyplay_saved_episodes') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const savedUrl = localStorage.getItem('storyplay_kaggle_url');
+      if (savedUrl) {
+        setStoryLlmUrl(savedUrl);
+        setKaggleUrl(savedUrl);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const persistEpisode = useCallback((episode) => {
+    if (!episode?.nodes || !episode?.meta?.title) return;
+    const entry = {
+      id: `ep_${Date.now()}`,
+      savedAt: new Date().toLocaleString(),
+      episode,
+    };
+    setSavedEpisodes((prev) => {
+      const deduped = prev.filter((item) => item.episode?.meta?.title !== episode.meta.title);
+      const next = [entry, ...deduped].slice(0, 15);
+      try {
+        localStorage.setItem('storyplay_saved_episodes', JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const deleteSavedEpisode = (id) => {
+    setSavedEpisodes((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      try {
+        localStorage.setItem('storyplay_saved_episodes', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
   const fetchHealth = useCallback(async () => {
     try {
       const res = await fetch(`${API_BASE}/api/health`);
@@ -121,7 +173,8 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
     );
     if (data?.nodes) {
       setGeneratedEpisode(data);
-      setLog(`Generated "${data.meta.title}" (${Object.keys(data.nodes).length} nodes)`);
+      persistEpisode(data);
+      setLog(`Generated & saved "${data.meta.title}" (${Object.keys(data.nodes).length} nodes)`);
     }
   };
 
@@ -133,6 +186,11 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
     );
     if (data?.connected) {
       setStoryLlmStatus(data);
+      try {
+        localStorage.setItem('storyplay_kaggle_url', storyLlmUrl.trim());
+      } catch {
+        // ignore
+      }
       if (data.dual_image_connected) {
         setKaggleUrl(storyLlmUrl);
         setKaggleStatus({ connected: true, gpu: data.gpu, model: 'DreamShaper XL v2 Turbo' });
@@ -160,7 +218,8 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
     );
     if (data?.episode?.nodes) {
       setGeneratedEpisode(data.episode);
-      setLog(`LLM wrote "${data.episode.meta.title}" in ${data.elapsed_sec}s`);
+      persistEpisode(data.episode);
+      setLog(`LLM wrote & saved "${data.episode.meta.title}" in ${data.elapsed_sec}s`);
     }
   };
 
@@ -181,8 +240,9 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
     );
     if (data?.episode?.nodes) {
       setGeneratedEpisode(data.episode);
+      persistEpisode(data.episode);
       setLog(
-        `Created "${data.episode.meta.title}" with ${data.images_generated} fresh live images in ${data.elapsed_sec}s`
+        `Created & saved "${data.episode.meta.title}" with ${data.images_generated} fresh live images in ${data.elapsed_sec}s`
       );
     }
   };
@@ -454,6 +514,40 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
                   >
                     Play This Generated Episode →
                   </button>
+                </div>
+              )}
+
+              {savedEpisodes.length > 0 && (
+                <div className="studio-result">
+                  <div className="result-sub" style={{ fontWeight: 700, marginBottom: 6 }}>
+                    Saved Offline Episodes ({savedEpisodes.length}) — playable even after Kaggle stops
+                  </div>
+                  {savedEpisodes.map((item) => (
+                    <div className="saved-ep-row" key={item.id}>
+                      <div className="saved-ep-info">
+                        <div className="saved-ep-title">{item.episode.meta.title}</div>
+                        <div className="saved-ep-date">{item.savedAt}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="studio-btn primary saved-ep-play"
+                        onClick={() => {
+                          onLoadEpisode(item.episode);
+                          onClose();
+                        }}
+                      >
+                        Play
+                      </button>
+                      <button
+                        type="button"
+                        className="saved-ep-del"
+                        aria-label="Delete saved episode"
+                        onClick={() => deleteSavedEpisode(item.id)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
