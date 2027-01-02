@@ -62,6 +62,13 @@ function ToastIcon({ type }) {
   return null;
 }
 
+function calcDialogueDuration(line = '', baseDuration = 0) {
+  if (!line) return Math.max(2600, baseDuration || 3200);
+  const words = line.trim().split(/\s+/).length;
+  const computed = 1500 + words * 300;
+  return Math.max(2800, Math.min(9500, computed));
+}
+
 export default function App() {
   const [phase, setPhase] = useState('title'); // 'title' | 'playing' | 'ending'
   const [nodeId, setNodeId] = useState('intro_1');
@@ -70,7 +77,10 @@ export default function App() {
   const [choicesMade, setChoicesMade] = useState([]);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [customChoice, setCustomChoice] = useState('');
+  const [customLoading, setCustomLoading] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [beatProgress, setBeatProgress] = useState(0);
@@ -160,22 +170,27 @@ export default function App() {
     }
 
     if (voiceEnabled && !muted && currentNode.line) {
-      speakLine(currentNode.line, currentNode.speaker, true);
+      setIsSpeaking(true);
+      speakLine(currentNode.line, currentNode.speaker, true, () => {
+        setIsSpeaking(false);
+      });
     } else {
+      setIsSpeaking(false);
       stopSpeaking();
     }
 
     return () => {
+      setIsSpeaking(false);
       stopSpeaking();
     };
   }, [phase, nodeId, currentNode, voiceEnabled, muted, showToast]);
 
-  // Auto-advance timer for non-choice beats
+  // Auto-advance timer with dynamic reading speed based on dialogue length
   useEffect(() => {
-    if (phase !== 'playing' || paused || menuOpen || !currentNode) return;
+    if (phase !== 'playing' || paused || menuOpen || customLoading || !currentNode) return;
     if (currentNode.type === 'choice') return;
 
-    const duration = currentNode.duration || 3800;
+    const duration = calcDialogueDuration(currentNode.line, currentNode.duration);
     let start = performance.now();
     let pausedElapsed = beatProgress * duration;
     let rafId;
@@ -184,7 +199,7 @@ export default function App() {
       const elapsed = now - start + pausedElapsed;
       const ratio = Math.min(1, elapsed / duration);
       setBeatProgress(ratio);
-      if (ratio >= 1) {
+      if (ratio >= 1 && !isSpeaking) {
         if (currentNode.type === 'ending') {
           setPhase('ending');
         } else if (currentNode.next) {
@@ -197,7 +212,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, paused, menuOpen, nodeId, currentNode, goToNode]);
+  }, [phase, paused, menuOpen, customLoading, isSpeaking, nodeId, currentNode, goToNode]);
 
   // Keep sound engine mute synced
   useEffect(() => {
@@ -248,6 +263,66 @@ export default function App() {
     setTimeout(() => {
       goToNode(opt.next);
     }, 620);
+  };
+
+  const handleCustomChoiceSubmit = async (e) => {
+    e.preventDefault();
+    const action = customChoice.trim();
+    if (!action || customLoading || selectedOption) return;
+
+    setCustomLoading(true);
+    soundEngine.playSfx('choice');
+    setChoicesMade((prev) => [...prev, { prompt: currentNode.prompt, label: action }]);
+    setStats((prev) => ({
+      ...prev,
+      selfRespect: clampStat(prev.selfRespect + 15),
+      rohanJealousy: clampStat(prev.rohanJealousy + 15),
+    }));
+
+    const fallbackNext = currentNode.options?.[0]?.next || 'confront_1';
+    const reactor = currentNode.id === 'choice_2' ? 'Ranbir' : 'Rohan';
+    const liveNodeId = `live_${Date.now()}`;
+
+    try {
+      const res = await fetch('http://127.0.0.1:8000/api/kaggle/custom-turn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          character: reactor,
+          context: currentNode.subprompt || currentNode.prompt || 'college drama',
+          current_scene: currentNode.scene,
+          generate_image: true,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      setActiveNodes((prev) => ({
+        ...prev,
+        [liveNodeId]: {
+          id: liveNodeId,
+          scene: data.scene || currentNode.scene,
+          camera: 'dramaticPush',
+          speaker: data.speaker || reactor,
+          line: data.line,
+          sfx: 'drama',
+          toast: {
+            text: data.live_image_created ? 'Live AI Dialogue + Image' : 'Live AI Reaction',
+            icon: 'sparkle',
+          },
+          next: fallbackNext,
+        },
+      }));
+      setCustomChoice('');
+      setCustomLoading(false);
+      goToNode(liveNodeId);
+    } catch {
+      setCustomChoice('');
+      setCustomLoading(false);
+      showToast({ text: `You chose: ${action}`, icon: 'sparkle' });
+      goToNode(fallbackNext);
+    }
   };
 
   const handleTapAdvance = (e) => {
@@ -474,6 +549,27 @@ export default function App() {
                 );
               })}
             </div>
+
+            <form className="custom-choice-form" onSubmit={handleCustomChoiceSubmit}>
+              <input
+                type="text"
+                className="custom-choice-input"
+                placeholder="Or write your own choice…"
+                value={customChoice}
+                onChange={(e) => setCustomChoice(e.target.value)}
+                disabled={customLoading || !!selectedOption}
+              />
+              <button
+                type="submit"
+                className="custom-choice-send"
+                disabled={customLoading || !customChoice.trim() || !!selectedOption}
+              >
+                {customLoading ? '…' : '→'}
+              </button>
+            </form>
+            {customLoading && (
+              <div className="custom-choice-status">Generating live dialogue &amp; image…</div>
+            )}
           </section>
         )}
 

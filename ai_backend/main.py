@@ -456,6 +456,108 @@ def kaggle_generate_full_episode(req: StoryGenerateRequest):
     }
 
 
+class CustomTurnRequest(BaseModel):
+    action: str
+    character: str = "Rohan"
+    context: str = "college hallway drama"
+    current_scene: str = "/scenes/ananya_shocked.jpg"
+    generate_image: bool = True
+
+
+@app.post("/api/kaggle/custom-turn")
+def kaggle_custom_turn(req: CustomTurnRequest):
+    """React live to a player's custom typed choice with AI-generated Hinglish dialogue + optional live 9:16 image."""
+    import base64
+    import json
+    import time
+    import urllib.request
+
+    action = req.action.strip()
+    if not action:
+        raise HTTPException(status_code=400, detail="Custom choice text cannot be empty.")
+
+    reply_line = f'Wait… "{action}"? Seriously, tumne yeh abhi bol diya?!'
+    scene_url = req.current_scene
+    live_image_created = False
+    model_used = "local-fallback"
+
+    # 1. Live Hinglish dialogue reaction from connected Story LLM (Gemma 2 9B)
+    if KAGGLE_STORY_STATE.get("connected") and KAGGLE_STORY_STATE.get("url"):
+        try:
+            payload = json.dumps(
+                {
+                    "character": req.character,
+                    "emotion": "shocked and dramatic",
+                    "context": f"Player just chose: '{action}'. Scene context: {req.context}",
+                }
+            ).encode("utf-8")
+            http_req = urllib.request.Request(
+                f"{KAGGLE_STORY_STATE['url']}/generate-dialogue",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(http_req, timeout=60) as resp:
+                dlg_data = json.loads(resp.read().decode("utf-8"))
+            lines = dlg_data.get("lines") or []
+            if lines:
+                reply_line = str(lines[0]).replace("**", "").strip()
+                model_used = KAGGLE_STORY_STATE.get("model", "Gemma 2 9B")
+        except Exception:
+            pass
+    else:
+        # Offline fallback via local PersonaDialogueNet
+        local_dlg = conv_model.generate_dialogue(
+            character=req.character,
+            emotion="shocked",
+            context=action,
+            num_suggestions=1,
+        )
+        if local_dlg.get("suggestions"):
+            reply_line = local_dlg["suggestions"][0]["text"]
+            model_used = local_dlg.get("engine_used", "PersonaDialogueNet")
+
+    # 2. Live 9:16 scene image matching the exact custom situation
+    if req.generate_image and KAGGLE_LIVE_STATE.get("connected") and KAGGLE_LIVE_STATE.get("url"):
+        try:
+            img_payload = json.dumps(
+                {
+                    "prompt": f"dramatic reaction scene in sunlit Indian college hallway after: {action}, expressive emotions, golden bokeh",
+                    "character": req.character,
+                    "width": 768,
+                    "height": 1344,
+                    "steps": 8,
+                    "guidance_scale": 2.0,
+                    "seed": -1,
+                }
+            ).encode("utf-8")
+            img_req = urllib.request.Request(
+                f"{KAGGLE_LIVE_STATE['url']}/generate",
+                data=img_payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(img_req, timeout=90) as resp:
+                img_data = json.loads(resp.read().decode("utf-8"))
+            scenes_dir = BASE_DIR.parent / "public" / "scenes"
+            scenes_dir.mkdir(parents=True, exist_ok=True)
+            filename = f"live_turn_{int(time.time())}.jpg"
+            (scenes_dir / filename).write_bytes(base64.b64decode(img_data["image_base64"]))
+            scene_url = f"/scenes/{filename}"
+            live_image_created = True
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "speaker": req.character,
+        "line": reply_line,
+        "scene": scene_url,
+        "live_image_created": live_image_created,
+        "model_used": model_used,
+    }
+
+
 @app.post("/api/kaggle/story/generate")
 def kaggle_story_generate(req: StoryGenerateRequest):
     import json

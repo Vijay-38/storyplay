@@ -1107,3 +1107,58 @@ body,
   border-radius: 12px;
   background: #000;
 }
+
+/* Custom Choice Input */
+.custom-choice-form {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.custom-choice-input {
+  flex: 1;
+  padding: 12px 15px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(18, 13, 17, 0.72);
+  backdrop-filter: blur(14px);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 500;
+  outline: none;
+}
+
+.custom-choice-input::placeholder {
+  color: rgba(255, 232, 239, 0.6);
+}
+
+.custom-choice-input:focus {
+  border-color: var(--rose);
+  background: rgba(24, 16, 22, 0.85);
+}
+
+.custom-choice-send {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e14168, #b82d52);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(217, 63, 102, 0.45);
+}
+
+.custom-choice-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.custom-choice-status {
+  font-size: 12px;
+  color: #ffdbe4;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}

@@ -165,19 +165,77 @@ class SoundEngine {
 
 export const soundEngine = new SoundEngine();
 
-export function speakLine(text, speaker, enabled) {
-  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+const FEMALE_HINTS = ['female', 'zira', 'heera', 'aria', 'jenny', 'samantha', 'victoria', 'veena', 'lekha', 'neerja', 'google हिन्दी'];
+const MALE_HINTS = ['male', 'david', 'ravi', 'mark', 'guy', 'ryan', 'prabhat', 'daniel', 'george', 'alex'];
+
+function pickVoiceForSpeaker(speaker) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+
+  const isFemale = speaker === 'Ananya' || speaker === 'Maya';
+  const isMale = speaker === 'Rohan' || speaker === 'Ranbir';
+
+  // Prefer Indian English / Hindi voices first
+  const indianVoices = voices.filter((v) => /en-in|hi-in/i.test(v.lang));
+  const pool = indianVoices.length ? indianVoices : voices;
+
+  if (isFemale) {
+    const match = pool.find((v) => FEMALE_HINTS.some((h) => v.name.toLowerCase().includes(h)));
+    if (match) return match;
+  }
+  if (isMale) {
+    const match = pool.find((v) => MALE_HINTS.some((h) => v.name.toLowerCase().includes(h)));
+    if (match) return match;
+  }
+  return indianVoices[0] || voices.find((v) => /^en/i.test(v.lang)) || voices[0];
+}
+
+export function speakLine(text, speaker, enabled, onEnd) {
+  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    if (onEnd) onEnd();
+    return;
+  }
   try {
     window.speechSynthesis.cancel();
-    if (!text) return;
+    if (!text) {
+      if (onEnd) onEnd();
+      return;
+    }
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'en-IN';
-    utterance.rate = speaker === 'Rohan' ? 1.02 : speaker === 'Ranbir' ? 0.96 : 1.0;
-    utterance.pitch = speaker === 'Ananya' ? 1.12 : speaker === 'Rohan' ? 0.88 : speaker === 'Ranbir' ? 0.82 : 1.0;
-    utterance.volume = 0.72;
+    const chosenVoice = pickVoiceForSpeaker(speaker);
+    if (chosenVoice) {
+      utterance.voice = chosenVoice;
+      utterance.lang = chosenVoice.lang;
+    } else {
+      utterance.lang = 'en-IN';
+    }
+
+    if (speaker === 'Ananya') {
+      utterance.pitch = 1.14;
+      utterance.rate = 0.98;
+    } else if (speaker === 'Maya') {
+      utterance.pitch = 1.02;
+      utterance.rate = 1.05;
+    } else if (speaker === 'Rohan') {
+      utterance.pitch = 0.84;
+      utterance.rate = 1.04;
+    } else if (speaker === 'Ranbir') {
+      utterance.pitch = 0.78;
+      utterance.rate = 0.92;
+    } else {
+      utterance.pitch = 0.96;
+      utterance.rate = 0.96;
+    }
+
+    utterance.volume = 0.85;
+    if (onEnd) {
+      utterance.onend = () => onEnd();
+      utterance.onerror = () => onEnd();
+    }
     window.speechSynthesis.speak(utterance);
   } catch {
-    // Ignore speech synthesis errors on unsupported devices
+    if (onEnd) onEnd();
   }
 }
 
