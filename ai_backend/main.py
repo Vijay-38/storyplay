@@ -335,13 +335,125 @@ def kaggle_story_connect(req: KaggleConnectRequest):
                 "url": url,
                 "connected": True,
                 "gpu": data.get("gpu", "Kaggle GPU"),
-                "model": data.get("model", "Qwen2.5-3B-Instruct"),
+                "model": data.get("story_model") or data.get("model", "Gemma 2 9B"),
             }
         )
-        return {"ok": True, **KAGGLE_STORY_STATE}
+        # If this is the unified dual Kaggle server, auto-connect Live Image AI too!
+        if data.get("image_model"):
+            KAGGLE_LIVE_STATE.update(
+                {
+                    "url": url,
+                    "connected": True,
+                    "gpu": data.get("gpu", "Kaggle GPU"),
+                    "model": data.get("image_model"),
+                }
+            )
+        return {"ok": True, **KAGGLE_STORY_STATE, "dual_image_connected": bool(data.get("image_model"))}
     except Exception as exc:
         KAGGLE_STORY_STATE.update({"url": url, "connected": False, "gpu": "", "model": ""})
         raise HTTPException(status_code=502, detail=f"Could not reach Kaggle Story LLM server: {exc}")
+
+
+@app.post("/api/kaggle/generate-full-episode")
+def kaggle_generate_full_episode(req: StoryGenerateRequest):
+    """Generate a fresh episode with the live Story LLM AND fresh 9:16 scene images for every beat."""
+    import base64
+    import json
+    import time
+    import urllib.request
+
+    if not KAGGLE_STORY_STATE.get("connected") or not KAGGLE_STORY_STATE.get("url"):
+        raise HTTPException(status_code=400, detail="Connect your Kaggle Dual Server (or Story LLM) URL first.")
+
+    # 1. Generate fresh story graph
+    story_data = kaggle_story_generate(req)
+    episode = story_data.get("episode")
+    if not episode or not episode.get("nodes"):
+        raise HTTPException(status_code=502, detail="Story LLM returned empty episode.")
+
+    if not KAGGLE_LIVE_STATE.get("connected") or not KAGGLE_LIVE_STATE.get("url"):
+        return {
+            "ok": True,
+            "elapsed_sec": story_data.get("elapsed_sec", 0),
+            "images_generated": 0,
+            "warning": "Image GPU not connected — used existing scene artwork.",
+            "episode": episode,
+        }
+
+    # 2. Generate 4 fresh key scene images tailored to this episode
+    ts = int(time.time())
+    scenes_dir = BASE_DIR.parent / "public" / "scenes"
+    scenes_dir.mkdir(parents=True, exist_ok=True)
+    title = episode["meta"].get("title", "Campus Drama")
+    vibe_text = req.vibe.replace("_", " ")
+
+    scene_specs = [
+        {
+            "key": "opening",
+            "character": req.ex_boy,
+            "prompt": f"dramatic {vibe_text} scene in Indian college hallway, {title}, guy standing close to glamorous girl in red top while someone watches from afar, cinematic lighting",
+            "node_ids": ["intro_1", "intro_3"],
+        },
+        {
+            "key": "lead_emotion",
+            "character": req.protagonist,
+            "prompt": f"expressive close-up portrait reacting emotionally during {vibe_text}, {title}, grand sunlit Indian college corridor bokeh",
+            "node_ids": ["intro_2", "choice_1", "confront_1", "ending_solo"],
+        },
+        {
+            "key": "crush_moment",
+            "character": req.rival_boy,
+            "prompt": f"warm charming smile looking softly toward camera during {vibe_text}, sunlit Indian college corridor, golden hour bokeh",
+            "node_ids": ["rival_entry", "choice_2"],
+        },
+        {
+            "key": "ending_romance",
+            "character": req.protagonist,
+            "prompt": f"happy romantic golden hour moment in Indian college hallway with handsome guy in white shirt holding hands, warm sunlight flare, {title}",
+            "node_ids": ["jealousy_beat", "ending_crush"],
+        },
+    ]
+
+    generated_urls: dict[str, str] = {}
+    t_img = time.time()
+    for idx, spec in enumerate(scene_specs):
+        payload = json.dumps(
+            {
+                "prompt": spec["prompt"],
+                "character": spec["character"],
+                "width": 768,
+                "height": 1344,
+                "steps": 8,
+                "guidance_scale": 2.0,
+                "seed": -1,
+            }
+        ).encode("utf-8")
+        http_req = urllib.request.Request(
+            f"{KAGGLE_LIVE_STATE['url']}/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(http_req, timeout=120) as resp:
+            img_data = json.loads(resp.read().decode("utf-8"))
+        filename = f"ep_{ts}_{idx}_{spec['key']}.jpg"
+        (scenes_dir / filename).write_bytes(base64.b64decode(img_data["image_base64"]))
+        url = f"/scenes/{filename}"
+        generated_urls[spec["key"]] = url
+        for nid in spec["node_ids"]:
+            if nid in episode["nodes"]:
+                episode["nodes"][nid]["scene"] = url
+
+    if "opening" in generated_urls:
+        episode["meta"]["coverScene"] = generated_urls["opening"]
+
+    return {
+        "ok": True,
+        "elapsed_sec": round((story_data.get("elapsed_sec") or 0) + (time.time() - t_img), 2),
+        "images_generated": len(generated_urls),
+        "image_urls": list(generated_urls.values()),
+        "episode": episode,
+    }
 
 
 @app.post("/api/kaggle/story/generate")

@@ -129,11 +129,17 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
     const data = await callApi(
       '/api/kaggle/story/connect',
       { method: 'POST', body: JSON.stringify({ url: storyLlmUrl }) },
-      'Connecting to Kaggle Story LLM...'
+      'Connecting to Kaggle GPU server...'
     );
     if (data?.connected) {
       setStoryLlmStatus(data);
-      setLog(`Connected Story LLM: ${data.model} on ${data.gpu}`);
+      if (data.dual_image_connected) {
+        setKaggleUrl(storyLlmUrl);
+        setKaggleStatus({ connected: true, gpu: data.gpu, model: 'DreamShaper XL v2 Turbo' });
+        setLog(`Dual server connected! Story LLM + Live Image AI ready on ${data.gpu}`);
+      } else {
+        setLog(`Connected Story LLM: ${data.model} on ${data.gpu}`);
+      }
     }
   };
 
@@ -155,6 +161,29 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
     if (data?.episode?.nodes) {
       setGeneratedEpisode(data.episode);
       setLog(`LLM wrote "${data.episode.meta.title}" in ${data.elapsed_sec}s`);
+    }
+  };
+
+  const handleGenerateFullLiveEpisode = async () => {
+    const data = await callApi(
+      '/api/kaggle/generate-full-episode',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          vibe: storyVibe,
+          custom_title: storyTitle || null,
+          protagonist,
+          rival_boy: rivalBoy,
+          ex_boy: exBoy,
+        }),
+      },
+      'Generating fresh Hinglish story + 4 live 9:16 images (takes ~1–2 min)...'
+    );
+    if (data?.episode?.nodes) {
+      setGeneratedEpisode(data.episode);
+      setLog(
+        `Created "${data.episode.meta.title}" with ${data.images_generated} fresh live images in ${data.elapsed_sec}s`
+      );
     }
   };
 
@@ -401,6 +430,15 @@ export default function AIStudio({ onClose, onLoadEpisode }) {
                   Generate Live Episode
                 </button>
               </div>
+
+              <button
+                type="button"
+                className="studio-btn primary full"
+                onClick={handleGenerateFullLiveEpisode}
+                disabled={!!busy || !storyLlmStatus?.connected}
+              >
+                ✦ Generate Fresh Story + Live Images
+              </button>
 
               {generatedEpisode && (
                 <div className="studio-result">
